@@ -2,16 +2,16 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>象棋 AI 助手</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>象棋AI助手</title>
 <style>
 *{box-sizing:border-box}
 body{
  margin:0;
+ padding:18px 12px;
  background:#171717;
- color:white;
+ color:#fff;
  font-family:-apple-system,sans-serif;
- padding:18px 10px;
 }
 header{text-align:center;margin:12px 0 22px}
 h1{font-size:25px;margin:0}
@@ -22,45 +22,38 @@ h1{font-size:25px;margin:0}
  padding:14px;
  margin-bottom:15px;
 }
-.title{font-size:16px;font-weight:bold;margin-bottom:12px}
+.title{font-weight:bold;margin-bottom:12px}
 .board-wrap{
  width:100%;
  max-width:480px;
  margin:auto;
  background:#e8bd7b;
  border:5px solid #895025;
- border-radius:3px;
 }
-svg{width:100%;display:block}
-.line{
- stroke:#75451f;
- stroke-width:1.5;
- fill:none;
-}
+svg{width:100%;display:block;touch-action:manipulation}
+.line{stroke:#75451f;stroke-width:1.5;fill:none}
 .piece{
  fill:#f8e5bd;
  stroke:#75451f;
  stroke-width:2;
 }
-.redtext{
- fill:#b32218;
+.redtext,.blacktext{
+ font-size:22px;
  font-weight:bold;
- font-size:23px;
  text-anchor:middle;
  dominant-baseline:central;
+ pointer-events:none;
 }
-.blacktext{
- fill:#222;
- font-weight:bold;
- font-size:23px;
- text-anchor:middle;
- dominant-baseline:central;
+.redtext{fill:#b32218}
+.blacktext{fill:#222}
+.selected{
+ stroke:#008cff;
+ stroke-width:4;
 }
 .river{
  fill:#70421f;
- font-size:23px;
+ font-size:22px;
  text-anchor:middle;
- font-family:serif;
 }
 button{
  width:100%;
@@ -74,14 +67,11 @@ button{
  font-weight:bold;
 }
 .secondary{background:#414141;color:white}
-.status{
- color:#bbb;
- font-size:13px;
- line-height:2;
-}
+.status{color:#bbb;font-size:13px;line-height:2}
 .result{color:#e8b75e;margin-top:10px}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -90,133 +80,194 @@ button{
 </header>
 
 <div class="panel">
-<div class="title">标准中国象棋棋盘</div>
+<div class="title">中国象棋棋盘</div>
 <div class="board-wrap">
-<svg id="chessboard" viewBox="0 0 480 530"></svg>
+<svg id="board" viewBox="0 0 480 530"></svg>
 </div>
+</div>
+
+<div class="panel">
+<div class="title">棋局操作</div>
+<div class="status" id="status">请选择一个棋子</div>
+<button onclick="undo()">撤销上一步</button>
+<button class="secondary" onclick="resetBoard()">恢复初始棋局</button>
 </div>
 
 <div class="panel">
 <div class="title">AI 分析</div>
 <div class="status">
-棋盘状态：标准初始局面<br>
 AI 引擎：尚未连接<br>
-实时识别：尚未开启
+棋盘识别：尚未连接<br>
+实时连线：尚未连接
 </div>
-<div class="result" id="result">等待接入 AI 引擎</div>
-<button onclick="analyze()">开始分析</button>
-<button class="secondary" onclick="resetBoard()">恢复初始棋局</button>
+<div class="result" id="result">等待接入 Pikafish</div>
+<button onclick="analyze()">开始 AI 分析</button>
 </div>
 
 <script>
-const svg=document.getElementById("chessboard");
-
-const ns="http://www.w3.org/2000/svg";
-
-function element(tag,attrs,text){
- const e=document.createElementNS(ns,tag);
- for(const k in attrs)e.setAttribute(k,attrs[k]);
- if(text)e.textContent=text;
- svg.appendChild(e);
- return e;
-}
+const svg=document.getElementById("board");
+const NS="http://www.w3.org/2000/svg";
 
 const X=c=>40+c*50;
 const Y=r=>40+r*50;
 
-// 外框
-element("rect",{x:40,y:40,width:400,height:450,
+const initial=[
+["車",0,0,"b"],["馬",1,0,"b"],
+["象",2,0,"b"],["士",3,0,"b"],
+["將",4,0,"b"],["士",5,0,"b"],
+["象",6,0,"b"],["馬",7,0,"b"],
+["車",8,0,"b"],
+["砲",1,2,"b"],["砲",7,2,"b"],
+["卒",0,3,"b"],["卒",2,3,"b"],
+["卒",4,3,"b"],["卒",6,3,"b"],
+["卒",8,3,"b"],
+["兵",0,6,"r"],["兵",2,6,"r"],
+["兵",4,6,"r"],["兵",6,6,"r"],
+["兵",8,6,"r"],
+["炮",1,7,"r"],["炮",7,7,"r"],
+["車",0,9,"r"],["馬",1,9,"r"],
+["相",2,9,"r"],["仕",3,9,"r"],
+["帥",4,9,"r"],["仕",5,9,"r"],
+["相",6,9,"r"],["馬",7,9,"r"],
+["車",8,9,"r"]
+];
+
+let pieces=[];
+let selected=null;
+let history=[];
+
+function make(tag,attrs,text){
+ const e=document.createElementNS(NS,tag);
+ Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));
+ if(text!==undefined)e.textContent=text;
+ svg.appendChild(e);
+ return e;
+}
+
+function drawLines(){
+ make("rect",{x:40,y:40,width:400,height:450,
  fill:"none",stroke:"#75451f","stroke-width":2});
 
-// 横线
-for(let r=0;r<10;r++){
- element("line",{x1:40,y1:Y(r),x2:440,y2:Y(r),class:"line"});
-}
-
-// 竖线
-for(let c=0;c<9;c++){
- if(c===0||c===8){
-  element("line",{x1:X(c),y1:40,x2:X(c),y2:490,class:"line"});
- }else{
-  element("line",{x1:X(c),y1:40,x2:X(c),y2:190,class:"line"});
-  element("line",{x1:X(c),y1:340,x2:X(c),y2:490,class:"line"});
+ for(let r=0;r<10;r++){
+  make("line",{x1:40,y1:Y(r),x2:440,y2:Y(r),class:"line"});
  }
+
+ for(let c=0;c<9;c++){
+  if(c===0||c===8){
+   make("line",{x1:X(c),y1:40,x2:X(c),y2:490,class:"line"});
+  }else{
+   make("line",{x1:X(c),y1:40,x2:X(c),y2:190,class:"line"});
+   make("line",{x1:X(c),y1:340,x2:X(c),y2:490,class:"line"});
+  }
+ }
+
+ [40,340].forEach(y=>{
+  make("line",{x1:190,y1:y,x2:290,y2:y+100,class:"line"});
+  make("line",{x1:290,y1:y,x2:190,y2:y+100,class:"line"});
+ });
+
+ make("text",{x:140,y:267,class:"river"},"楚 河");
+ make("text",{x:340,y:267,class:"river"},"汉 界");
 }
-
-// 九宫斜线
-[40,340].forEach(y=>{
- element("line",{x1:190,y1:y,x2:290,y2:y+100,class:"line"});
- element("line",{x1:290,y1:y,x2:190,y2:y+100,class:"line"});
-});
-
-// 楚河汉界
-element("text",{x:140,y:267,class:"river"},"楚 河");
-element("text",{x:340,y:267,class:"river"},"汉 界");
-
-// 棋子
-const pieces=[
- ["車",0,0,"black"],["馬",1,0,"black"],
- ["象",2,0,"black"],["士",3,0,"black"],
- ["將",4,0,"black"],["士",5,0,"black"],
- ["象",6,0,"black"],["馬",7,0,"black"],
- ["車",8,0,"black"],
-
- ["砲",1,2,"black"],["砲",7,2,"black"],
-
- ["卒",0,3,"black"],["卒",2,3,"black"],
- ["卒",4,3,"black"],["卒",6,3,"black"],
- ["卒",8,3,"black"],
-
- ["兵",0,6,"red"],["兵",2,6,"red"],
- ["兵",4,6,"red"],["兵",6,6,"red"],
- ["兵",8,6,"red"],
-
- ["炮",1,7,"red"],["炮",7,7,"red"],
-
- ["車",0,9,"red"],["馬",1,9,"red"],
- ["相",2,9,"red"],["仕",3,9,"red"],
- ["帥",4,9,"red"],["仕",5,9,"red"],
- ["相",6,9,"red"],["馬",7,9,"red"],
- ["車",8,9,"red"]
-];
 
 function drawPieces(){
  svg.querySelectorAll(".piece-group").forEach(e=>e.remove());
 
- pieces.forEach(p=>{
-  const [name,col,row,color]=p;
-  const g=document.createElementNS(ns,"g");
+ pieces.forEach((p,i)=>{
+  const g=document.createElementNS(NS,"g");
   g.setAttribute("class","piece-group");
+  g.style.cursor="pointer";
 
-  const circle=document.createElementNS(ns,"circle");
-  circle.setAttribute("cx",X(col));
-  circle.setAttribute("cy",Y(row));
+  const circle=document.createElementNS(NS,"circle");
+  circle.setAttribute("cx",X(p.c));
+  circle.setAttribute("cy",Y(p.r));
   circle.setAttribute("r",21);
-  circle.setAttribute("class","piece");
+  circle.setAttribute("class","piece"+(selected===i?" selected":""));
 
-  const text=document.createElementNS(ns,"text");
-  text.setAttribute("x",X(col));
-  text.setAttribute("y",Y(row));
-  text.setAttribute("class",color==="red"?"redtext":"blacktext");
-  text.textContent=name;
+  const text=document.createElementNS(NS,"text");
+  text.setAttribute("x",X(p.c));
+  text.setAttribute("y",Y(p.r));
+  text.setAttribute("class",p.color==="r"?"redtext":"blacktext");
+  text.textContent=p.name;
 
   g.appendChild(circle);
   g.appendChild(text);
+
+  g.addEventListener("click",()=>clickPiece(i));
   svg.appendChild(g);
  });
 }
 
-function analyze(){
- document.getElementById("result").textContent=
- "AI 引擎尚未接入  当前无法计算走法";
+function clickPiece(i){
+ if(selected===null){
+  selected=i;
+  updateStatus("已选择："+pieces[i].name+" 请选择目标位置");
+ }else{
+  if(selected===i){
+   selected=null;
+   updateStatus("已取消选择");
+  }else{
+   const target=pieces[i];
+   const source=pieces[selected];
+
+   if(target.color===source.color){
+    selected=i;
+    updateStatus("已切换选择："+target.name);
+   }else{
+    movePiece(source.c,source.r,target.c,target.r);
+   }
+  }
+ }
+ drawPieces();
+}
+
+function movePiece(fromC,fromR,toC,toR){
+ history.push(JSON.stringify(pieces));
+
+ pieces=pieces.filter(p=>!(p.c===toC&&p.r===toR));
+
+ const p=pieces.find(p=>p.c===fromC&&p.r===fromR);
+
+ if(p){
+  p.c=toC;
+  p.r=toR;
+ }
+
+ selected=null;
+ drawPieces();
+ updateStatus("棋子已移动  注意此版本尚未进行合法走法判断");
+}
+
+function updateStatus(s){
+ document.getElementById("status").textContent=s;
+}
+
+function undo(){
+ if(history.length){
+  pieces=JSON.parse(history.pop());
+  selected=null;
+  drawPieces();
+  updateStatus("已撤销上一步");
+ }
 }
 
 function resetBoard(){
+ pieces=initial.map(p=>({
+  name:p[0],c:p[1],r:p[2],color:p[3]
+ }));
+ selected=null;
+ history=[];
  drawPieces();
- document.getElementById("result").textContent="已恢复标准初始局面";
+ updateStatus("已恢复标准初始棋局");
 }
 
-drawPieces();
+function analyze(){
+ document.getElementById("result").textContent=
+ "AI 引擎尚未接入  暂时无法计算最佳走法";
+}
+
+drawLines();
+resetBoard();
 </script>
 
 </body>
