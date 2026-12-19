@@ -3,134 +3,221 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<meta name="theme-color" content="#171717">
-<title>象棋AI助手</title>
+<title>象棋 AI 助手</title>
 <style>
 *{box-sizing:border-box}
 body{
- margin:0;background:#171717;color:white;
- font-family:-apple-system,BlinkMacSystemFont,sans-serif;
- padding:20px 14px;
+ margin:0;
+ background:#171717;
+ color:white;
+ font-family:-apple-system,sans-serif;
+ padding:18px 10px;
 }
-header{text-align:center;margin:15px 0 25px}
+header{text-align:center;margin:12px 0 22px}
 h1{font-size:25px;margin:0}
 .sub{color:#999;font-size:12px;margin-top:8px}
 .panel{
- background:#252525;border-radius:14px;
- padding:16px;margin-bottom:15px;
+ background:#262626;
+ border-radius:14px;
+ padding:14px;
+ margin-bottom:15px;
 }
-.title{font-size:15px;font-weight:bold;margin-bottom:14px}
-.board{
- display:grid;grid-template-columns:repeat(9,1fr);
- aspect-ratio:9/10;background:#e9b96e;
- padding:5px;border:3px solid #9b5728;
+.title{font-size:16px;font-weight:bold;margin-bottom:12px}
+.board-wrap{
+ width:100%;
+ max-width:480px;
+ margin:auto;
+ background:#e8bd7b;
+ border:5px solid #895025;
+ border-radius:3px;
 }
-.cell{
- border:1px solid #9b5728;
- display:flex;align-items:center;justify-content:center;
- color:#a02a20;font-size:clamp(17px,5vw,25px);
- position:relative;
+svg{width:100%;display:block}
+.line{
+ stroke:#75451f;
+ stroke-width:1.5;
+ fill:none;
 }
 .piece{
- width:90%;aspect-ratio:1;
- border-radius:50%;background:#f5dfb2;
- border:2px solid #9b5728;
- display:flex;align-items:center;justify-content:center;
+ fill:#f8e5bd;
+ stroke:#75451f;
+ stroke-width:2;
+}
+.redtext{
+ fill:#b32218;
+ font-weight:bold;
+ font-size:23px;
+ text-anchor:middle;
+ dominant-baseline:central;
+}
+.blacktext{
+ fill:#222;
+ font-weight:bold;
+ font-size:23px;
+ text-anchor:middle;
+ dominant-baseline:central;
+}
+.river{
+ fill:#70421f;
+ font-size:23px;
+ text-anchor:middle;
+ font-family:serif;
+}
+button{
+ width:100%;
+ padding:14px;
+ margin-top:9px;
+ border:0;
+ border-radius:10px;
+ background:#d6a04d;
+ color:#171717;
+ font-size:15px;
  font-weight:bold;
 }
-.black{color:#222;border-color:#333}
-button{
- width:100%;padding:14px;margin-top:9px;
- border:0;border-radius:10px;
- background:#d69b43;color:#171717;
- font-size:15px;font-weight:bold;
+.secondary{background:#414141;color:white}
+.status{
+ color:#bbb;
+ font-size:13px;
+ line-height:2;
 }
-button.secondary{background:#383838;color:white}
-.status{color:#bbb;font-size:13px;line-height:1.8}
-.result{font-size:17px;color:#e8b75e;margin-top:10px}
-footer{text-align:center;color:#666;font-size:11px;margin-top:25px}
+.result{color:#e8b75e;margin-top:10px}
 </style>
 </head>
 <body>
+
 <header>
 <h1>象棋 AI 助手</h1>
-<div class="sub">CHINESE CHESS AI · iPhone Edition</div>
+<div class="sub">CHINESE CHESS AI</div>
 </header>
 
 <div class="panel">
-<div class="title">棋局展示</div>
-<div class="board" id="board"></div>
+<div class="title">标准中国象棋棋盘</div>
+<div class="board-wrap">
+<svg id="chessboard" viewBox="0 0 480 530"></svg>
+</div>
 </div>
 
 <div class="panel">
 <div class="title">AI 分析</div>
-<div class="status" id="status">
-引擎状态：尚未连接<br>
-识别状态：等待棋盘画面<br>
-分析状态：等待局面
-</div>
-<div class="result" id="result">等待分析...</div>
-<button onclick="analyze()">开始分析</button>
-<button class="secondary" onclick="resetBoard()">重置棋盘</button>
-</div>
-
-<div class="panel">
-<div class="title">功能规划</div>
 <div class="status">
-✓ iPhone 中文操作界面<br>
-✓ 象棋棋盘显示<br>
-○ 自动棋子识别<br>
-○ Pikafish AI 引擎接入<br>
-○ 实时棋局更新<br>
-○ 后续变化分析
+棋盘状态：标准初始局面<br>
+AI 引擎：尚未连接<br>
+实时识别：尚未开启
 </div>
+<div class="result" id="result">等待接入 AI 引擎</div>
+<button onclick="analyze()">开始分析</button>
+<button class="secondary" onclick="resetBoard()">恢复初始棋局</button>
 </div>
-
-<footer>CHESS AI ASSISTANT · VERSION 0.1</footer>
 
 <script>
-const initial=[
-"车","马","象","士","将","士","象","马","车",
-"","","","","","","","","",
-"","炮","","","","","","炮","",
-"兵","","兵","","兵","","兵","","兵",
-"","","","","","","","","",
-"","","","","","","","","",
-"卒","","卒","","卒","","卒","","卒",
-"","砲","","","","","","砲","",
-"","","","","","","","","",
-"车","马","相","仕","帅","仕","相","马","车"
+const svg=document.getElementById("chessboard");
+
+const ns="http://www.w3.org/2000/svg";
+
+function element(tag,attrs,text){
+ const e=document.createElementNS(ns,tag);
+ for(const k in attrs)e.setAttribute(k,attrs[k]);
+ if(text)e.textContent=text;
+ svg.appendChild(e);
+ return e;
+}
+
+const X=c=>40+c*50;
+const Y=r=>40+r*50;
+
+// 外框
+element("rect",{x:40,y:40,width:400,height:450,
+ fill:"none",stroke:"#75451f","stroke-width":2});
+
+// 横线
+for(let r=0;r<10;r++){
+ element("line",{x1:40,y1:Y(r),x2:440,y2:Y(r),class:"line"});
+}
+
+// 竖线
+for(let c=0;c<9;c++){
+ if(c===0||c===8){
+  element("line",{x1:X(c),y1:40,x2:X(c),y2:490,class:"line"});
+ }else{
+  element("line",{x1:X(c),y1:40,x2:X(c),y2:190,class:"line"});
+  element("line",{x1:X(c),y1:340,x2:X(c),y2:490,class:"line"});
+ }
+}
+
+// 九宫斜线
+[40,340].forEach(y=>{
+ element("line",{x1:190,y1:y,x2:290,y2:y+100,class:"line"});
+ element("line",{x1:290,y1:y,x2:190,y2:y+100,class:"line"});
+});
+
+// 楚河汉界
+element("text",{x:140,y:267,class:"river"},"楚 河");
+element("text",{x:340,y:267,class:"river"},"汉 界");
+
+// 棋子
+const pieces=[
+ ["車",0,0,"black"],["馬",1,0,"black"],
+ ["象",2,0,"black"],["士",3,0,"black"],
+ ["將",4,0,"black"],["士",5,0,"black"],
+ ["象",6,0,"black"],["馬",7,0,"black"],
+ ["車",8,0,"black"],
+
+ ["砲",1,2,"black"],["砲",7,2,"black"],
+
+ ["卒",0,3,"black"],["卒",2,3,"black"],
+ ["卒",4,3,"black"],["卒",6,3,"black"],
+ ["卒",8,3,"black"],
+
+ ["兵",0,6,"red"],["兵",2,6,"red"],
+ ["兵",4,6,"red"],["兵",6,6,"red"],
+ ["兵",8,6,"red"],
+
+ ["炮",1,7,"red"],["炮",7,7,"red"],
+
+ ["車",0,9,"red"],["馬",1,9,"red"],
+ ["相",2,9,"red"],["仕",3,9,"red"],
+ ["帥",4,9,"red"],["仕",5,9,"red"],
+ ["相",6,9,"red"],["馬",7,9,"red"],
+ ["車",8,9,"red"]
 ];
 
-function draw(){
- const board=document.getElementById("board");
- board.innerHTML="";
- initial.forEach((p,i)=>{
-  const cell=document.createElement("div");
-  cell.className="cell";
-  if(p){
-   const piece=document.createElement("div");
-   piece.className="piece "+(i<45?"black":"");
-   piece.textContent=p;
-   cell.appendChild(piece);
-  }
-  board.appendChild(cell);
+function drawPieces(){
+ svg.querySelectorAll(".piece-group").forEach(e=>e.remove());
+
+ pieces.forEach(p=>{
+  const [name,col,row,color]=p;
+  const g=document.createElementNS(ns,"g");
+  g.setAttribute("class","piece-group");
+
+  const circle=document.createElementNS(ns,"circle");
+  circle.setAttribute("cx",X(col));
+  circle.setAttribute("cy",Y(row));
+  circle.setAttribute("r",21);
+  circle.setAttribute("class","piece");
+
+  const text=document.createElementNS(ns,"text");
+  text.setAttribute("x",X(col));
+  text.setAttribute("y",Y(row));
+  text.setAttribute("class",color==="red"?"redtext":"blacktext");
+  text.textContent=name;
+
+  g.appendChild(circle);
+  g.appendChild(text);
+  svg.appendChild(g);
  });
 }
 
 function analyze(){
- document.getElementById("status").innerHTML=
- "引擎状态：尚未接入<br>识别状态：等待棋局数据<br>分析状态：无法分析";
  document.getElementById("result").textContent=
- "请先接入棋盘识别和 AI 引擎";
+ "AI 引擎尚未接入  当前无法计算走法";
 }
 
 function resetBoard(){
- draw();
- document.getElementById("result").textContent="棋盘已重置";
+ drawPieces();
+ document.getElementById("result").textContent="已恢复标准初始局面";
 }
 
-draw();
+drawPieces();
 </script>
+
 </body>
 </html>
