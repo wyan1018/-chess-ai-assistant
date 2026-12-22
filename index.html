@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>象棋 AI 助手</title>
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 24px 10px;
+  background: #252a30;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+
+h2 {
+  margin: 10px 0;
+}
+
+.board-wrap {
+  width: 100%;
+  max-width: 540px;
+  margin: 25px auto;
+  padding: 10px;
+  background: #c9a978;
+  border: 3px solid #8c6940;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px #0005;
+}
+
+svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: manipulation;
+}
+
+.piece {
+  cursor: pointer;
+}
+
+#status {
+  color: #e6c58c;
+  font-size: 14px;
+  margin-top: 15px;
+}
+
+button {
+  border: none;
+  border-radius: 7px;
+  padding: 12px 25px;
+  margin: 8px;
+  background: #d5ad70;
+  color: #302313;
+  font-size: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>中国象棋 AI 助手</h2>
+
+<div class="board-wrap">
+<svg viewBox="0 0 580 640"
+     xmlns="http://www.w3.org/2000/svg">
+
+<rect width="580" height="640" fill="#d8bd8e"/>
+
+<!-- 棋盘外围边框 -->
+<rect x="50" y="50" width="480" height="540"
+      fill="none" stroke="#49351f" stroke-width="3"/>
+
+<!-- 十条横线 -->
+<g stroke="#49351f" stroke-width="2" fill="none">
+  <path d="
+  M50 50 H530
+  M50 110 H530
+  M50 170 H530
+  M50 230 H530
+  M50 290 H530
+  M50 350 H530
+  M50 410 H530
+  M50 470 H530
+  M50 530 H530
+  M50 590 H530"/>
+</g>
+
+<!-- 九条纵线 -->
+<g stroke="#49351f" stroke-width="2" fill="none">
+
+  <!-- 左右边界纵线 -->
+  <path d="M50 50 V590"/>
+  <path d="M530 50 V590"/>
+
+  <!-- 上半棋盘纵线 -->
+  <path d="
+  M110 50 V290
+  M170 50 V290
+  M230 50 V290
+  M290 50 V290
+  M350 50 V290
+  M410 50 V290
+  M470 50 V290"/>
+
+  <!-- 下半棋盘纵线 -->
+  <path d="
+  M110 350 V590
+  M170 350 V590
+  M230 350 V590
+  M290 350 V590
+  M350 350 V590
+  M410 350 V590
+  M470 350 V590"/>
+</g>
+
+<!-- 上方九宫 -->
+<g stroke="#49351f" stroke-width="2" fill="none">
+  <path d="M230 50 L350 170"/>
+  <path d="M350 50 L230 170"/>
+</g>
+
+<!-- 下方九宫 -->
+<g stroke="#49351f" stroke-width="2" fill="none">
+  <path d="M230 470 L350 590"/>
+  <path d="M350 470 L230 590"/>
+</g>
+
+<!-- 楚河汉界 -->
+<g fill="#49351f" font-family="serif"
+   font-size="27" text-anchor="middle">
+  <text x="170" y="328">楚 河</text>
+  <text x="410" y="328">汉 界</text>
+</g>
+
+<!-- 棋子 -->
+<g id="pieces"></g>
+
+</svg>
+</div>
+
+<div id="status">标准棋盘展示版</div>
+
+<button onclick="resetBoard()">重新开始</button>
+
+<script>
+const layer = document.getElementById("pieces");
+
+const names = {
+  r:"車", n:"馬", b:"象", a:"士",
+  k:"将", c:"炮", p:"卒",
+  R:"車", N:"馬", B:"相", A:"仕",
+  K:"帅", C:"炮", P:"兵"
+};
+
+let pieces = [];
+
+function add(side, type, row, col) {
+  pieces.push({side, type, row, col});
+}
+
+function resetBoard() {
+  pieces = [];
+
+  const black = ["r","n","b","a","k","a","b","n","r"];
+  const red = ["R","N","B","A","K","A","B","N","R"];
+
+  black.forEach((p,c) => add("black",p,0,c));
+  add("black","c",2,1);
+  add("black","c",2,7);
+  [0,2,4,6,8].forEach(c => add("black","p",3,c));
+
+  [0,2,4,6,8].forEach(c => add("red","P",6,c));
+  add("red","C",7,1);
+  add("red","C",7,7);
+  red.forEach((p,c) => add("red",p,9,c));
+
+  draw();
+}
+
+function draw() {
+  layer.innerHTML = "";
+
+  pieces.forEach(p => {
+    const x = 50 + p.col * 60;
+    const y = 50 + p.row * 60;
+
+    const group = document.createElementNS(
+      "http://www.w3.org/2000/svg","g"
+    );
+
+    group.setAttribute("class","piece");
+
+    const circle = document.createElementNS(
+      "http://www.w3.org/2000/svg","circle"
+    );
+
+    circle.setAttribute("cx",x);
+    circle.setAttribute("cy",y);
+    circle.setAttribute("r",24);
+    circle.setAttribute("fill","#f0dfbd");
+    circle.setAttribute("stroke",
+      p.side === "red" ? "#b52c22" : "#292929"
+    );
+    circle.setAttribute("stroke-width","2.5");
+
+    const text = document.createElementNS(
+      "http://www.w3.org/2000/svg","text"
+    );
+
+    text.setAttribute("x",x);
+    text.setAttribute("y",y+8);
+    text.setAttribute("text-anchor","middle");
+    text.setAttribute("font-size","25");
+    text.setAttribute("font-weight","bold");
+    text.setAttribute("font-family","serif");
+    text.setAttribute("fill",
+      p.side === "red" ? "#b52c22" : "#292929"
+    );
+
+    text.textContent = names[p.type];
+
+    group.appendChild(circle);
+    group.appendChild(text);
+    layer.appendChild(group);
+  });
+}
+
+resetBoard();
+</script>
+
+</body>
+</html>
